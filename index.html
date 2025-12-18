@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>家事紀錄</title>
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <style>
+        :root {
+            --bg: #f8f9fa;
+            --primary: #2c3e50;
+            --dish: #ffadad; --lunch: #ffd6a5; --seal: #fdffb6;
+            --fridge: #caffbf; --laundry: #9bf6ff; --wash: #a0c4ff;
+            --fold: #bdb2ff;
+        }
+        body { font-family: "Microsoft JhengHei", sans-serif; background: var(--bg); margin: 0; padding: 12px; font-size: 14px; }
+        .card { background: white; border-radius: 16px; padding: 15px; box-shadow: 0 4px 12px rgba(0,0,0,0.05); margin-bottom: 12px; }
+        h3 { margin: 0 0 12px 0; font-size: 16px; border-left: 5px solid var(--primary); padding-left: 8px; color: var(--primary); }
+        
+        .user-group { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 15px; }
+        .u-btn { background: #eee; border: none; padding: 12px 0; border-radius: 10px; font-weight: bold; color: #666; font-size: 13px; }
+        .u-btn.active { background: var(--primary); color: white; transform: scale(1.05); }
+        
+        .btn-group { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+        .btn-group button { border: none; padding: 12px 2px; border-radius: 10px; font-weight: bold; font-size: 11px; }
+        
+        .btn-dish { background: var(--dish); } .btn-lunch { background: var(--lunch); }
+        .btn-seal { background: var(--seal); } .btn-fridge { background: var(--fridge); }
+        .btn-wash { background: var(--wash); } .btn-laundry { background: var(--laundry); }
+        .btn-fold { background: var(--fold); }
+
+        .scroll-box { overflow-x: auto; max-height: 220px; border-radius: 8px; border: 1px solid #eee; margin-top: 5px; }
+        table { width: 100%; border-collapse: collapse; min-width: 300px; }
+        th { background: #f1f1f1; position: sticky; top: 0; font-size: 12px; padding: 10px 5px; }
+        td { padding: 10px 5px; text-align: center; border-bottom: 1px solid #f9f9f9; font-size: 12px; line-height: 1.4; }
+        .today-row { background: #fff9db !important; font-weight: bold; }
+        .weekend-hl { color: #e67e22; font-weight: bold; }
+
+        .finish-item { display: flex; align-items: center; padding: 12px 0; border-bottom: 1px solid #eee; }
+        .f-name { font-weight: bold; flex: 0 0 70px; }
+        .f-tasks { flex: 2; font-size: 13px; color: #444; }
+        .f-time { flex: 0 0 60px; font-size: 10px; color: #888; text-align: right; }
+        .check-btn { width: 32px; height: 32px; border-radius: 50%; border: 2px solid #ddd; background: none; margin-left: 10px; flex: 0 0 32px; position: relative; }
+        .check-btn.done { background: #4caf50; border-color: #4caf50; }
+        .check-btn.done::after { content: '✓'; color: white; position: absolute; left: 8px; top: 4px; font-size: 18px; }
+    </style>
+</head>
+<body>
+
+    <div class="card">
+        <h3>1. 點選記錄人</h3>
+        <div class="user-group">
+            <button class="u-btn active" onclick="setUser(0)">黃羽彤</button>
+            <button class="u-btn" onclick="setUser(1)">黃詩琁</button>
+            <button class="u-btn" onclick="setUser(2)">黃証璘</button>
+        </div>
+        <div class="btn-group">
+            <button class="btn-dish" onclick="add('洗碗')">洗碗</button>
+            <button class="btn-lunch" onclick="add('洗便當')">便當</button>
+            <button class="btn-seal" onclick="add('封菜報紙')">封菜</button>
+            <button class="btn-fridge" onclick="add('冰菜')">冰菜</button>
+            <button class="btn-laundry" onclick="add('收衣服')">收衣</button>
+            <button class="btn-wash" onclick="add('洗衣服')">洗衣</button>
+            <button class="btn-fold" onclick="add('折衣服')">折衣</button>
+        </div>
+    </div>
+
+    <div class="card">
+        <h3 id="monthTitle">家事輪流表</h3>
+        <div class="scroll-box">
+            <table>
+                <thead>
+                    <tr>
+                        <th>日期</th>
+                        <th>掃/拖地(2人/週末)</th>
+                        <th>倒垃圾(1人/每日)</th>
+                    </tr>
+                </thead>
+                <tbody id="rotateBody"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card">
+        <h3>完成表</h3>
+        <div id="doneList"></div>
+        <button onclick="clearAll()" style="width:100%; margin-top:20px; background:none; border:none; color:#ccc; font-size:10px;">清除所有歷史紀錄</button>
+    </div>
+
+<script>
+    const members = ["黃羽彤", "黃詩琁", "黃証璘"];
+    const trashMembers = ["黃羽彤", "黃詩琁"]; // 倒垃圾僅這兩位輪流
+    let currentIdx = 0;
+    let myRecords = JSON.parse(localStorage.getItem('houseRecords_final') || '[]');
+
+    function setUser(i) {
+        currentIdx = i;
+        document.querySelectorAll('.u-btn').forEach((b,idx)=> b.classList.toggle('active', i===idx));
+    }
+
+    function buildRotateTable() {
+        const now = new Date();
+        const y = now.getFullYear();
+        const m = now.getMonth();
+        document.getElementById('monthTitle').innerText = `${m+1}月 家事輪流表`;
+        
+        const days = new Date(y, m+1, 0).getDate();
+        const body = document.getElementById('rotateBody');
+        body.innerHTML = "";
+
+        // 基準日 (固定天數計算確保輪流公平)
+        const base = new Date(2024, 0, 1); 
+
+        for (let d=1; d<=days; d++) {
+            let target = new Date(y, m, d);
+            let diff = Math.floor((target - base)/(24*3600*1000));
+            let dayOfWeek = target.getDay(); 
+            
+            let tr = document.createElement('tr');
+            if (target.toDateString() === now.toDateString()) tr.className = 'today-row';
+            
+            // 掃拖地: 週末出現，3人輪2人（每天輪流一人休息）
+            let cleaner = "-";
+            if (dayOfWeek === 0 || dayOfWeek === 6) {
+                let skipIdx = diff % 3;
+                let w1 = members[(skipIdx + 1) % 3];
+                let w2 = members[(skipIdx + 2) % 3];
+                cleaner = `<span class="weekend-hl">${w1}<br>${w2}</span>`;
+            }
+
+            // 倒垃圾: 每天，2人輪流
+            let trashMan = trashMembers[diff % 2];
+
+            tr.innerHTML = `<td>${m+1}/${d}</td><td>${cleaner}</td><td>${trashMan}</td>`;
+            body.appendChild(tr);
+        }
+    }
+
+    function add(task) {
+        const time = new Date().toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+        const date = new Date().toLocaleDateString();
+        myRecords.push({
+            user: members[currentIdx],
+            task: task,
+            time: time,
+            date: date,
+            done: false
+        });
+        save();
+        render();
+    }
+
+    function toggleGroup(name) {
+        const today = new Date().toLocaleDateString();
+        const userTodayRecords = myRecords.filter(r => r.user === name && r.date === today);
+        if(userTodayRecords.length === 0) return;
+        
+        const nextStatus = !userTodayRecords[0].done;
+        myRecords.forEach(r => {
+            if(r.user === name && r.date === today) r.done = nextStatus;
+        });
+        save();
+        render();
+    }
+
+    function save() { localStorage.setItem('houseRecords_final', JSON.stringify(myRecords)); }
+    function clearAll() { if(confirm("確定清除紀錄？")) { myRecords=[]; save(); render(); } }
+
+    function render() {
+        const container = document.getElementById('doneList');
+        container.innerHTML = "";
+        const today = new Date().toLocaleDateString();
+        const todayTasks = myRecords.filter(r => r.date === today);
+
+        members.forEach(n => {
+            const tasks = todayTasks.filter(t => t.user === n);
+            if (tasks.length > 0) {
+                const item = document.createElement('div');
+                item.className = 'finish-item';
+                const taskStr = tasks.map(t => t.task).join('、');
+                const timeStr = tasks.map(t => t.time).join(', ');
+                const allDone = tasks.every(t => t.done);
+
+                item.innerHTML = `
+                    <div class="f-name">${n}</div>
+                    <div class="f-tasks">${taskStr}</div>
+                    <div class="f-time">${timeStr}</div>
+                    <div class="check-btn ${allDone ? 'done' : ''}" onclick="toggleGroup('${n}')"></div>
+                `;
+                container.appendChild(item);
+            }
+        });
+    }
+
+    window.onload = () => { buildRotateTable(); render(); };
+</script>
+</body>
+</html>
+
